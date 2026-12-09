@@ -29,9 +29,7 @@ export default class Telegram implements UploaderRunner {
       const data = await response.json();
 
       if (!response.ok || !data.ok) {
-        throw new Error(
-          data.description || "Gagal mengunggah file ke Telegram",
-        );
+        throw new Error(data.description || "Gagal mengunggah file ke Telegram");
       }
 
       console.log(`[Telegram] File ${filename} berhasil dikirim!`);

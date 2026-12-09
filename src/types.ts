@@ -34,8 +34,16 @@ export interface TelegramUploaderConfig {
   chatId: string | number;
 }
 
+export interface GoogleDriveUploaderConfig {
+  type: "gdrive";
+  credentialsPath: string;
+  folderId: string;
+}
+
 export type UploaderConfig =
-  TelegramUploaderConfig | { type: string; [key: string]: any };
+  | TelegramUploaderConfig
+  | GoogleDriveUploaderConfig
+  | { type: string; [key: string]: any };
 
 export interface Config {
   backupDir: string;
