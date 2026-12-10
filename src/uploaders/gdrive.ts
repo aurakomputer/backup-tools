@@ -9,11 +9,32 @@ export default class GoogleDrive implements UploaderRunner {
     private uploader: GoogleDriveUploaderConfig,
   ) {}
 
-  /**
-   * Membuat JWT dan menukarnya dengan Access Token Google OAuth2
-   */
-  private async getAccessToken(): Promise<string> {
-    const rawCreds = fs.readFileSync(this.uploader.credentialsPath, "utf-8");
+  private async getAccessTokenFromOAuth(
+    clientId: string,
+    clientSecret: string,
+    refreshToken: string,
+  ): Promise<string> {
+    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        refresh_token: refreshToken,
+        grant_type: "refresh_token",
+      }),
+    });
+
+    const tokenData = await tokenRes.json();
+    if (!tokenRes.ok || !tokenData.access_token) {
+      throw new Error(`Gagal refresh token OAuth2: ${JSON.stringify(tokenData)}`);
+    }
+
+    return tokenData.access_token;
+  }
+
+  private async getAccessTokenFromServiceAccount(credentialsPath: string): Promise<string> {
+    const rawCreds = fs.readFileSync(credentialsPath, "utf-8");
     const creds = JSON.parse(rawCreds);
 
     const now = Math.floor(Date.now() / 1000);
@@ -46,22 +67,29 @@ export default class GoogleDrive implements UploaderRunner {
 
     const tokenData = await tokenRes.json();
     if (!tokenRes.ok || !tokenData.access_token) {
-      throw new Error(`Gagal autentikasi Google Drive: ${JSON.stringify(tokenData)}`);
+      throw new Error(`Gagal autentikasi Service Account: ${JSON.stringify(tokenData)}`);
     }
 
     return tokenData.access_token;
   }
 
-  /**
-   * Mengunggah file menggunakan Resumable Upload API (aman untuk file besar)
-   */
+  private async getAccessToken(): Promise<string> {
+    if ("refreshToken" in this.uploader) {
+      return this.getAccessTokenFromOAuth(
+        this.uploader.clientId,
+        this.uploader.clientSecret,
+        this.uploader.refreshToken,
+      );
+    }
+    return this.getAccessTokenFromServiceAccount(this.uploader.credentialsPath);
+  }
+
   async upload(): Promise<void> {
     try {
       const accessToken = await this.getAccessToken();
       const filename = path.basename(this.filePath);
       const fileStat = fs.statSync(this.filePath);
 
-      // 1. Inisiasi sesi Resumable Upload & metadata file
       const initRes = await fetch(
         "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true",
         {
@@ -88,7 +116,6 @@ export default class GoogleDrive implements UploaderRunner {
         throw new Error("URL upload sesi tidak ditemukan dari respons Google Drive");
       }
 
-      // 2. Stream isi file langsung ke URL sesi upload (hemat memori)
       const fileStream = Bun.file(this.filePath).stream();
       const uploadRes = await fetch(uploadUrl, {
         method: "PUT",

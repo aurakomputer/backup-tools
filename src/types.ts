@@ -34,11 +34,21 @@ export interface TelegramUploaderConfig {
   chatId: string | number;
 }
 
-export interface GoogleDriveUploaderConfig {
+export interface GoogleDriveOAuthConfig {
+  type: "gdrive";
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+  folderId: string;
+}
+
+export interface GoogleDriveServiceAccountConfig {
   type: "gdrive";
   credentialsPath: string;
   folderId: string;
 }
+
+export type GoogleDriveUploaderConfig = GoogleDriveOAuthConfig | GoogleDriveServiceAccountConfig;
 
 export type UploaderConfig =
   | TelegramUploaderConfig
