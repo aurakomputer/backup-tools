@@ -132,8 +132,63 @@ export default class GoogleDrive implements UploaderRunner {
 
       const result = await uploadRes.json();
       console.log(`[Google Drive] File ${filename} berhasil diunggah! (ID: ${result.id})`);
+
+      await this.cleanupOldBackups(accessToken);
     } catch (err) {
       console.error(`[Google Drive Error] Gagal mengunggah ${this.filePath}:`, err);
+    }
+  }
+
+  /**
+   * Menghapus file backup lama berdasarkan retentionDays atau maxFiles
+   */
+  private async cleanupOldBackups(accessToken: string): Promise<void> {
+    const { folderId, retentionDays, maxFiles } = this.uploader;
+    if (!retentionDays && !maxFiles) return;
+
+    const query = encodeURIComponent(`'${folderId}' in parents and trashed = false`);
+    const listUrl = `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,createdTime)&orderBy=createdTime%20desc&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true`;
+
+    const listRes = await fetch(listUrl, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+
+    if (!listRes.ok) {
+      const errText = await listRes.text();
+      console.error(`[Google Drive Cleanup Error] Gagal mengambil daftar file: ${errText}`);
+      return;
+    }
+
+    const data = await listRes.json();
+    const files: Array<{ id: string; name: string; createdTime: string }> = data.files || [];
+    const now = Date.now();
+    const retentionMs = retentionDays ? retentionDays * 24 * 60 * 60 * 1000 : null;
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const fileAgeMs = now - new Date(file.createdTime).getTime();
+
+      const isOverMaxFiles = maxFiles !== undefined && i >= maxFiles;
+      const isExpired = retentionMs !== null && fileAgeMs > retentionMs;
+
+      if (isOverMaxFiles || isExpired) {
+        const delRes = await fetch(
+          `https://www.googleapis.com/drive/v3/files/${file.id}?supportsAllDrives=true`,
+          {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${accessToken}` },
+          },
+        );
+
+        if (delRes.ok) {
+          console.log(`[Google Drive Cleanup] Menghapus backup lama: ${file.name}`);
+        } else {
+          console.error(
+            `[Google Drive Cleanup] Gagal menghapus ${file.name}:`,
+            await delRes.text(),
+          );
+        }
+      }
     }
   }
 }

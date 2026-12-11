@@ -34,18 +34,23 @@ export interface TelegramUploaderConfig {
   chatId: string | number;
 }
 
-export interface GoogleDriveOAuthConfig {
+export interface GoogleDriveBaseConfig {
   type: "gdrive";
+  folderId: string;
+  /** Hapus file backup di folder tujuan yang lebih tua dari N hari (opsional) */
+  retentionDays?: number;
+  /** Simpan hanya N file backup terbaru, hapus sisanya (opsional) */
+  maxFiles?: number;
+}
+
+export interface GoogleDriveOAuthConfig extends GoogleDriveBaseConfig {
   clientId: string;
   clientSecret: string;
   refreshToken: string;
-  folderId: string;
 }
 
-export interface GoogleDriveServiceAccountConfig {
-  type: "gdrive";
+export interface GoogleDriveServiceAccountConfig extends GoogleDriveBaseConfig {
   credentialsPath: string;
-  folderId: string;
 }
 
 export type GoogleDriveUploaderConfig = GoogleDriveOAuthConfig | GoogleDriveServiceAccountConfig;
